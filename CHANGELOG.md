@@ -3,6 +3,14 @@
 All notable changes to hermes-agent-squads. The builder's update watcher reads this file
 (`scripts/watch_upstream.py`); keep entries short and dated.
 
+## 2.37.5 - 2026-12-09
+
+### Fixed
+
+- `watch_upstream.py`: the docs signal reads Hermes' new docs root (`apps/docs/content/en`) and falls back to
+  `website/docs`. Since Hermes moved its docs, `git archive <ref> website/docs` failed and no docs change woke the
+  digest.
+
 ## 2.37.4 - 2026-11-03
 
 ### Fixed

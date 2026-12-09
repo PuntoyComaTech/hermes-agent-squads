@@ -10,9 +10,10 @@ Signals:
      releases.atom as fallback. Only final vX.Y.Z tags count; rc.*, +canary and calver tags are skipped.
   2. Local Hermes: `hermes --version` differs from the last reviewed version.
   3. Local Hermes docs: the docs each hermes-platform reference was verified against
-     (scripts/data/doc-sources.json, paths under <source root>/website/docs) changed since the last review, or a new
-     docs page appeared. The source root is the `Install directory:` line of `hermes --version` (or --hermes-src);
-     an install without website/docs skips this signal. The wake names the affected references and writes a
+     (scripts/data/doc-sources.json, paths under the docs root of the source root: apps/docs/content/en, or
+     website/docs before Hermes moved it) changed since the last review, or a new docs page appeared. The source
+     root is the `Install directory:` line of `hermes --version` (or --hermes-src); an install without either docs
+     root skips this signal. The wake names the affected references and writes a
      unified diff against the reviewed copy to <state>/docs/<date>.diff.md (capped at --max-chars; the rest goes
      to <date>.overflow.md, never dropped). Reviewed copies live content-addressed in <state>/docs/blobs/.
      The first run seeds the baseline silently.
@@ -405,15 +406,27 @@ def base_version(version: str | None) -> str | None:
     return version.split("+")[0] if version else version
 
 
+# Hermes docs roots, newest layout first: the docs moved from website/docs to apps/docs/content/en.
+DOCS_ROOTS = ("apps/docs/content/en", "website/docs")
+
+
+def installed_docs_dir(src: Path) -> Path:
+    """The docs root of an installed source tree; the newest layout when neither exists (the signal is skipped)."""
+    return next((src / r for r in DOCS_ROOTS if (src / r).is_dir()), src / DOCS_ROOTS[0])
+
+
 def export_docs(src: Path, ref: str, dest: Path) -> Path:
-    """`website/docs` at git `ref` of the source root, exported to `dest` (replaced whole). Fetches the ref's remote
+    """The docs root at git `ref` of the source root, exported to `dest` (replaced whole). Fetches the ref's remote
     first; a failed fetch keeps the last fetched ref."""
     remote = ref.split("/", 1)[0] if "/" in ref else None
     if remote:
         subprocess.run(["git", "-C", str(src), "fetch", "-q", remote], capture_output=True, timeout=120)
-    tar = subprocess.run(["git", "-C", str(src), "archive", "--format=tar", ref, "website/docs"],
-                         capture_output=True, timeout=120)
-    if tar.returncode != 0:
+    for root in DOCS_ROOTS:
+        tar = subprocess.run(["git", "-C", str(src), "archive", "--format=tar", ref, root],
+                             capture_output=True, timeout=120)
+        if tar.returncode == 0:
+            break
+    else:
         raise RuntimeError(f"git archive {ref}: {tar.stderr.decode(errors='replace').strip()[-200:]}")
     import io
     import shutil
@@ -423,7 +436,7 @@ def export_docs(src: Path, ref: str, dest: Path) -> Path:
     dest.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as t:
         t.extractall(dest, filter="data")
-    return dest / "website" / "docs"
+    return dest / root
 
 
 # --- run --------------------------------------------------------------------------------------------------------
@@ -448,7 +461,7 @@ def run(opts) -> dict:
     else:
         local, install_dir = hermes_version_info(opts.hermes_bin)
     src = opts.hermes_src or install_dir
-    docs_dir = Path(src).expanduser() / "website" / "docs" if src else None
+    docs_dir = installed_docs_dir(Path(src).expanduser()) if src else None
     if src and opts.docs_ref:
         try:
             docs_dir = export_docs(Path(src).expanduser(), opts.docs_ref, sdir / "docs" / "ref")
@@ -584,7 +597,7 @@ def run(opts) -> dict:
     report = {"wake": wake, "source": rel["source"], "not_modified": rel["not_modified"], "newest": newest,
               "reviewed": reviewed, "pending": new_state.get("pending"), "local": local,
               "changes": changes, "errors": errors, "first_run": first_run, "dry_run": opts.dry_run,
-              "docs": str(docs_dir) if snap is not None else "skipped (no website/docs found)"}
+              "docs": str(docs_dir) if snap is not None else "skipped (no docs root found)"}
     for key in ("reviewed", "pending"):  # snapshots are bulky state, not report material
         if isinstance(report[key], dict):
             report[key] = {k: v for k, v in report[key].items() if k != "docs"}

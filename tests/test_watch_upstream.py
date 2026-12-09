@@ -491,7 +491,7 @@ def test_shipped_doc_map_points_at_real_docs_and_every_reference():
     assert set(data["references"]) - {"_shared"} == refs
     assert re.fullmatch(r"\d+\.\d+\.\d+", data["verified_against"])
     _, where = wu.hermes_version_info("hermes") if shutil.which("hermes") else (None, None)
-    docs = Path(where or "/nonexistent") / "website" / "docs"
+    docs = wu.installed_docs_dir(Path(where or "/nonexistent"))
     if docs.is_dir():
         missing = [p for paths in data["references"].values() for p in paths if not (docs / p).is_file()]
         assert not missing, f"doc-sources.json names docs this Hermes does not have: {missing}"
@@ -523,3 +523,24 @@ def test_a_bad_docs_ref_keeps_the_reviewed_docs_and_reports_the_error(up, home, 
     out = docs_gate(up, home, src, capsys, "--docs-ref", "no-such-ref", "--json")
     assert out["wakeAgent"] is False and any(e.startswith("docs-ref") for e in out["report"]["errors"])
     assert state(home)["reviewed"]["docs"] == before
+
+def test_docs_moved_to_apps_docs_still_wake_the_digest(up, home, src, capsys):
+    """Hermes moved its docs from website/docs to apps/docs/content/en: a change committed under the new root on the
+    watched ref wakes the digest instead of failing `git archive`, and an installed tree in the new layout is read."""
+    import shutil as sh
+    import subprocess as sp
+    git = lambda *a: sp.run(["git", "-C", str(src), *a], check=True, capture_output=True)
+    git("init", "-q", "-b", "main"); git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+    seed(home, release="v0.22.1", hermes=LOCAL)
+    docs_gate(up, home, src, capsys, "--docs-ref", "main")  # baseline in the old layout
+    git("checkout", "-q", "-b", "next")
+    (src / "apps/docs/content").mkdir(parents=True)
+    git("mv", "website/docs", "apps/docs/content/en")
+    (src / "apps/docs/content/en/user-guide/features/kanban.md").write_text("# Kanban\n- cards show plugin badges\n")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "docs move")
+    out = docs_gate(up, home, src, capsys, "--docs-ref", "next", "--json")
+    assert not out["report"]["errors"], out["report"]["errors"]
+    assert out["wakeAgent"] is True and out["context"]["docs"]["references"] == ["kanban.md"]
+    assert "plugin badges" in Path(out["context"]["docs"]["diff"]).read_text()
+    assert wu.installed_docs_dir(src) == src / "apps/docs/content/en"  # the checked-out tree is the new layout
