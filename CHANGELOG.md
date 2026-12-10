@@ -3,6 +3,13 @@
 All notable changes to hermes-agent-squads. The builder's update watcher reads this file
 (`scripts/watch_upstream.py`); keep entries short and dated.
 
+## 2.37.6 - 2026-12-10
+
+### Fixed
+
+- `watch_upstream.py`: a mapped docs page Hermes renamed from `.md` to `.mdx` (`user-guide/configuration`,
+  `features/tool-gateway`) is read from its new name, so its changes still wake the digest.
+
 ## 2.37.5 - 2026-12-09
 
 ### Fixed

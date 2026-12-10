@@ -315,12 +315,22 @@ def load_doc_map(path: Path) -> dict:
     return data
 
 
+def doc_file(docs: Path, rel: str) -> Path:
+    """The page a mapped path names: Hermes renames pages between .md and .mdx, so a missing one reads its sibling."""
+    f = docs / rel
+    if not f.is_file() and f.suffix in (".md", ".mdx"):
+        other = f.with_suffix(".mdx" if f.suffix == ".md" else ".md")
+        if other.is_file():
+            return other
+    return f
+
+
 def docs_snapshot(docs: Path, doc_map: dict) -> dict:
     """{files: {path: sha256 | None}, pages: [every docs page]} for the mapped docs under `docs`."""
     mapped = sorted({p for paths in doc_map["references"].values() for p in paths})
     files = {}
     for rel in mapped:
-        f = docs / rel
+        f = doc_file(docs, rel)
         files[rel] = gate_lib.fingerprint(f.read_text(encoding="utf-8", errors="replace")) if f.is_file() else None
     pages = sorted(p.relative_to(docs).as_posix() for p in docs.rglob("*")
                    if p.suffix in DOC_SUFFIXES and p.is_file()
@@ -337,7 +347,7 @@ def store_blobs(docs: Path, snap: dict, blobs: Path) -> None:
     blobs.mkdir(parents=True, exist_ok=True)
     for rel, sha in snap["files"].items():
         if sha and not _blob(blobs, sha).is_file():
-            _blob(blobs, sha).write_text((docs / rel).read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+            _blob(blobs, sha).write_text(doc_file(docs, rel).read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
 
 
 def prune_blobs(blobs: Path, *snaps: dict | None) -> None:
@@ -377,7 +387,8 @@ def render_docs_diff(docs: Path, old: dict, delta: dict, blobs: Path, max_chars:
         before_sha = old.get("files", {}).get(p)
         before = _blob(blobs, before_sha).read_text(encoding="utf-8") if before_sha and _blob(
             blobs, before_sha).is_file() else ""
-        after = (docs / p).read_text(encoding="utf-8", errors="replace") if (docs / p).is_file() else ""
+        page = doc_file(docs, p)
+        after = page.read_text(encoding="utf-8", errors="replace") if page.is_file() else ""
         note = "" if before or not before_sha else " (reviewed copy missing: full text shown)"
         diff = "".join(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
                                             f"reviewed/{p}", f"current/{p}", n=2))
