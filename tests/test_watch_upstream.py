@@ -493,7 +493,7 @@ def test_shipped_doc_map_points_at_real_docs_and_every_reference():
     _, where = wu.hermes_version_info("hermes") if shutil.which("hermes") else (None, None)
     docs = wu.installed_docs_dir(Path(where or "/nonexistent"))
     if docs.is_dir():
-        missing = [p for paths in data["references"].values() for p in paths if not (docs / p).is_file()]
+        missing = [p for paths in data["references"].values() for p in paths if not wu.doc_file(docs, p).is_file()]
         assert not missing, f"doc-sources.json names docs this Hermes does not have: {missing}"
 
 
@@ -544,3 +544,16 @@ def test_docs_moved_to_apps_docs_still_wake_the_digest(up, home, src, capsys):
     assert out["wakeAgent"] is True and out["context"]["docs"]["references"] == ["kanban.md"]
     assert "plugin badges" in Path(out["context"]["docs"]["diff"]).read_text()
     assert wu.installed_docs_dir(src) == src / "apps/docs/content/en"  # the checked-out tree is the new layout
+
+def test_a_mapped_page_renamed_to_mdx_is_still_watched(up, home, src, capsys):
+    """Hermes renames docs pages from .md to .mdx: the mapped .md path keeps reading the renamed page, so its next
+    change still wakes the digest instead of the page dropping out of the watch."""
+    seed(home, release="v0.22.1", hermes=LOCAL)
+    docs = src / "website" / "docs" / "user-guide" / "features"
+    docs_gate(up, home, src, capsys)  # baseline
+    (docs / "kanban.md").rename(docs / "kanban.mdx")
+    assert state(home)["reviewed"]["docs"]["files"]["user-guide/features/kanban.md"] is not None
+    (docs / "kanban.mdx").write_text("# Kanban\n- cards show plugin badges\n")
+    out = docs_gate(up, home, src, capsys)
+    assert out["wakeAgent"] is True and out["context"]["docs"]["references"] == ["kanban.md"]
+    assert "plugin badges" in Path(out["context"]["docs"]["diff"]).read_text()
