@@ -174,9 +174,15 @@ def sync(h: Hermes, manager: str, squad: str, board: str | None, workers: list[s
             row["actions"].append({"bot": w, "action": "create"})
             if not dry:
                 proc = h.run(w, *args)
-                if proc.returncode != 0:
+                out = (proc.stderr or proc.stdout).strip()
+                if proc.returncode != 0 and "folder already belongs to project" in out:
+                    # The worker already holds this folder under its own slug (e.g. `<slug>-<worker>`): synced.
+                    row["actions"].pop()
+                    m = re.search(r"project '([^']+)'", out)
+                    report["notes"].append(f"{slug}: {w} already has it as {m.group(1) if m else 'another slug'}")
+                elif proc.returncode != 0:
                     report["ok"] = False
-                    row["actions"][-1]["error"] = (proc.stderr or proc.stdout).strip()
+                    row["actions"][-1]["error"] = out
     return report
 
 

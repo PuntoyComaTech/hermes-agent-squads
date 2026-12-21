@@ -80,6 +80,16 @@ def test_second_run_changes_nothing_and_prints_nothing(env):
     assert len(calls(env, "project", "create")) + len(calls(env, "project", "bind-board")) == before
 
 
+def test_worker_holding_the_folder_under_its_own_slug_counts_as_synced(env):
+    folder = site(env)
+    hermes(env, "-p", "web", "project", "create", "Acme", str(folder), "--slug", "acme")
+    hermes(env, "-p", "web-qa", "project", "create", "Acme", str(folder), "--slug", "acme-web-qa")
+    out = sync(env)
+    assert "acme: web-qa already has it as acme-web-qa" in out and "web-frontend create" in out
+    assert "error" not in out.lower()
+    assert sync(env) == ""
+
+
 def test_dry_run_reports_and_writes_nothing(env):
     hermes(env, "-p", "web", "project", "create", "Acme", str(site(env)), "--slug", "acme")
     report = json.loads(sync(env, "--dry-run", "--json"))
