@@ -335,6 +335,11 @@ def main():
             if any(r["slug"] == slug for r in rows):
                 die(f"project: slug already exists: {slug}")
             primary = opt("--primary") or (folders[0] if folders else "")
+            # real shape (projects_db.create_project): one project per primary folder in a profile
+            dup = next((r for r in rows if primary and r["path"] == primary), None)
+            if dup:
+                die(f"project: folder already belongs to project '{dup['slug']}' (p_{dup['slug']}); "
+                    "switch to it instead of creating a duplicate")
             rows.append({"slug": slug, "name": bare[0], "board": opt("--board") or "None", "path": primary,
                          "folders": folders or [primary]})
             write()

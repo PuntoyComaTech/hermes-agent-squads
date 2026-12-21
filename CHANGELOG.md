@@ -3,6 +3,14 @@
 All notable changes to hermes-agent-squads. The builder's update watcher reads this file
 (`scripts/watch_upstream.py`); keep entries short and dated.
 
+## 2.37.7 - 2026-12-21
+
+### Fixed
+
+- `project_sync.py`: a worker that already holds the project folder under its own slug (Hermes now lists it as
+  `<slug>-<worker>`) counts as synced and is noted once. The `<squad>-projects` cron tried `project create` in every
+  worker again and exited 1 on "folder already belongs to project".
+
 ## 2.37.6 - 2026-12-10
 
 ### Fixed
